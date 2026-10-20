@@ -272,7 +272,12 @@ public class SchemaWriter {
 
     indexKeys.forEach(
         key -> {
-          out.printf("      <index>\n");
+          // THE NAME IS PART OF THE INDEX (owner, 21 X 2026): without it a capture followed by a restore renames every index, and a diff, a migration
+          // or a rollback then compares two schemas that differ only in what the generator invented.
+          String declaredName = key.getName().orElse(null);
+          out.printf(
+              declaredName == null ? "      <index>\n" : "      <index name=\"%s\">\n",
+              declaredName == null ? new Object[] {} : new Object[] {declaredName});
           outputKeyColumns(key);
           out.printf("      </index>\n");
         });
@@ -296,7 +301,12 @@ public class SchemaWriter {
     key.getColumns()
         .forEach(
             keyColumn -> {
-              out.printf("        <column name=\"%s\"/>\n", keyColumn.getName());
+              // A DESCENDING COLUMN IS PART OF WHAT THE INDEX MEANS, and dropping it returns an index that cannot serve the same queries.
+              out.printf(
+                  keyColumn.isDescending()
+                      ? "        <column name=\"%s\" direction=\"desc\"/>\n"
+                      : "        <column name=\"%s\"/>\n",
+                  keyColumn.getName());
             });
   }
 }

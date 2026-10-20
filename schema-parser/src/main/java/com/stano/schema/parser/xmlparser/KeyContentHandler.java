@@ -21,6 +21,8 @@ public class KeyContentHandler extends AbstractContentHandler {
   private String include;
   private String filter;
   private List<KeyColumn> columns = new ArrayList<>();
+  /** The index's own name when the declaration gives one (owner, 21 X 2026); empty means "let the generator name it". */
+  private String keyName;
 
   protected KeyContentHandler(Schema schema, Table table, TableContentHandler tableContentHandler) {
     super(null, schema);
@@ -38,9 +40,13 @@ public class KeyContentHandler extends AbstractContentHandler {
       compress = Boolean.parseBoolean(atts.getValue("compress"));
       include = blankToNull(atts.getValue("include"));
       filter = blankToNull(atts.getValue("where"));
+      keyName = blankToNull(atts.getValue("name"));
       columns.clear();
     } else if (localName.equals("column")) {
-      columns.add(new KeyColumn(atts.getValue("name")));
+      // A COLUMN OF A KEY MAY BE DESCENDING (owner, 21 X 2026): dropping the direction returns an index that means something else. `direction="desc"` is
+      // the spelling the schema uses; anything else (absent, "asc") is ascending, so an old declaration parses exactly as before.
+      String direction = atts.getValue("direction");
+      columns.add(new KeyColumn(atts.getValue("name"), direction != null && direction.trim().equalsIgnoreCase("desc")));
     }
   }
 
@@ -52,7 +58,7 @@ public class KeyContentHandler extends AbstractContentHandler {
         if (filter != null) {
           throw new SAXException("<primary> does not support a 'where' predicate");
         }
-        table.getKeys().add(new Key(keyType, columns, cluster, compress, true, include));
+        table.getKeys().add(new Key(keyType, columns, cluster, compress, true, include, null, keyName));
       }
       case "unique" -> {
         if (filter != null && cluster) {
@@ -62,15 +68,15 @@ public class KeyContentHandler extends AbstractContentHandler {
         if (filter != null) {
           table
               .getIndexes()
-              .add(new Key(KeyType.INDEX, columns, false, compress, true, include, filter));
+              .add(new Key(KeyType.INDEX, columns, false, compress, true, include, filter, keyName));
         } else {
-          table.getKeys().add(new Key(keyType, columns, cluster, compress, true, include));
+          table.getKeys().add(new Key(keyType, columns, cluster, compress, true, include, null, keyName));
         }
       }
       case "index" ->
           table
               .getIndexes()
-              .add(new Key(keyType, columns, false, compress, unique, include, filter));
+              .add(new Key(keyType, columns, false, compress, unique, include, filter, keyName));
     }
   }
 

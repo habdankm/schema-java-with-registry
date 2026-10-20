@@ -57,6 +57,15 @@ class PostgreSQLColumnTypeGeneratorTest {
   }
 
   @Test
+  @DisplayName("VARCHAR without a length lands on text here - PostgreSQL maps every varchar to text, so the length-less one is not special")
+  void varcharWithoutLengthIsTextOnPostgresql() {
+    // This engine's mapper answers `text` for EVERY varchar, because in PostgreSQL varchar(n) and text are one type with different length checks and no
+    // performance difference. So an absent length is not a separate case here - and the declaration that broke H2 (`varchar(0)`) cannot happen.
+    Column col = new Column("col", ColumnType.VARCHAR, 0, false);
+    assertEquals("text", generator.getColumnTypeSql(null, col));
+  }
+
+  @Test
   @DisplayName("CHAR with length should produce char(n)")
   void charShouldProduceCharWithLength() {
     Column col = new Column("col", ColumnType.CHAR, 10, false);
@@ -64,9 +73,18 @@ class PostgreSQLColumnTypeGeneratorTest {
   }
 
   @Test
-  @DisplayName("VARCHAR should always produce text regardless of length")
-  void varcharShouldProduceText() {
+  @DisplayName("VARCHAR keeps its declared length - the round trip must not change a type")
+  void varcharShouldProduceVarcharWithLength() {
+    // MEASURED 21 X 2026: this produced `text`, so a column read as varchar(100) came back as an unlimited one after a restore - the tool disagreed
+    // with its own reader.
     Column col = new Column("col", ColumnType.VARCHAR, 255, false);
+    assertEquals("varchar(255)", generator.getColumnTypeSql(null, col));
+  }
+
+  @Test
+  @DisplayName("VARCHAR with no length stays text - that is what \"no limit\" means here")
+  void varcharWithoutLengthIsText() {
+    Column col = new Column("col", ColumnType.VARCHAR, 0, false);
     assertEquals("text", generator.getColumnTypeSql(null, col));
   }
 
@@ -168,7 +186,7 @@ class PostgreSQLColumnTypeGeneratorTest {
   }
 
   @Test
-  @DisplayName("ARRAY of VARCHAR should produce text[]")
+  @DisplayName("ARRAY of VARCHAR keeps the element length")
   void arrayOfVarcharShouldProduceTextArray() {
     Column col =
         new Column(
@@ -184,7 +202,7 @@ class PostgreSQLColumnTypeGeneratorTest {
             null,
             null,
             ColumnType.VARCHAR);
-    assertEquals("text[]", generator.getColumnTypeSql(null, col));
+    assertEquals("varchar(100)[]", generator.getColumnTypeSql(null, col));
   }
 
   @Test

@@ -65,6 +65,15 @@ class H2ColumnTypeGeneratorTest {
   }
 
   @Test
+  @DisplayName("VARCHAR without a length is UNBOUNDED, not varchar(0) - the declaration the parser gives length 0")
+  void varcharWithoutLengthIsUnbounded() {
+    // MEASURED 21 X 2026: this produced `varchar(0)`, every engine rejected the statement, and the failure happened below the caller - a declaration
+    // could generate NO DDL while the installer reported success. 0 means ABSENT.
+    Column col = new Column("col", ColumnType.VARCHAR, 0, false);
+    assertEquals("varchar", generator.getColumnTypeSql(null, col));
+  }
+
+  @Test
   @DisplayName("VARCHAR with length should produce varchar(n)")
   void varcharShouldProduceVarcharWithLength() {
     Column col = new Column("col", ColumnType.VARCHAR, 255, false);

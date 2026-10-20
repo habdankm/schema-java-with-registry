@@ -15,6 +15,8 @@ public class Key {
   private final boolean compress;
   private final boolean unique;
   private final String include;
+  /** The index's own name, when the declaration gives one; {@code null} means the generator names it. */
+  private final String name;
   private final String filter;
 
   /**
@@ -63,6 +65,30 @@ public class Key {
     this.unique = unique;
     this.include = include;
     this.filter = filter;
+    this.name = null;
+  }
+
+  /**
+   * THE SAME KEY, WITH THE NAME THE DATABASE GIVES IT (owner, 21 X 2026): an index read from a live database has a name, and a restore that invents a
+   * different one produces a schema that differs from the one it came from - which is what a diff, a migration and a rollback all compare.
+   *
+   * @param name the index name, or {@code null} to let the generator name it
+   */
+  public Key(KeyType type, List<KeyColumn> columns, boolean cluster, boolean compress, boolean unique, String include,
+      String filter, String name) {
+    this.type = type;
+    this.columns = List.copyOf(columns);
+    this.cluster = cluster;
+    this.compress = compress;
+    this.unique = unique;
+    this.include = include;
+    this.filter = filter;
+    this.name = name;
+  }
+
+  /** The declared name, or empty when the generator should invent one. */
+  public java.util.Optional<String> getName() {
+    return java.util.Optional.ofNullable(name);
   }
 
   /**
@@ -80,6 +106,7 @@ public class Key {
     this.unique = false;
     this.include = null;
     this.filter = null;
+    this.name = null;
   }
 
   /** Returns whether this is a primary key, unique key, or index. */

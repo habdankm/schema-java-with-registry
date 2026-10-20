@@ -129,8 +129,18 @@ public abstract class ColumnTypeMapper {
     return "char(" + column.getLength() + ")";
   }
 
+  /**
+   * VARCHAR WITHOUT A LENGTH IS A VARCHAR WITHOUT A LIMIT (measured 21 X 2026).
+   *
+   * <p>The parser turns a missing {@code length} into 0, and this method then produced {@code varchar(0)} - a zero-length column, and a statement every
+   * engine rejects. Because that rejection happened below the caller, a declaration could produce NO DDL AT ALL while the installer reported success.
+   *
+   * <p>Every dialect here reads a length-less varchar as "unbounded": PostgreSQL treats it exactly as {@code text}, H2 as an unbounded and indexable
+   * varchar, SQL Server as {@code varchar(max)}. So 0 means ABSENT, never "zero characters" - the two are not the same declaration and must not
+   * produce the same (or no) SQL.
+   */
   protected String getVarcharSql(Column column) {
-    return "varchar(" + column.getLength() + ")";
+    return column.getLength() > 0 ? "varchar(" + column.getLength() + ")" : "varchar";
   }
 
   protected String getUUIDSql(Column column) {

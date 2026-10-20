@@ -31,9 +31,19 @@ public class PostgreSQLColumnTypeMapper extends ColumnTypeMapper {
     return "boolean";
   }
 
+  /**
+   * THE DECLARED TYPE SURVIVES THE ROUND TRIP (owner, 21 X 2026): a type A read from a database must appear as A in the schema XML and as A in the
+   * database after a restore. This method answered {@code text} for EVERY varchar, so a declaration saying {@code varchar(100)} built an unlimited column
+   * on PostgreSQL - the declared limit was silently dropped, and the tool disagreed with its own reader, which reports {@code varchar(100)} for the same
+   * column (measured on one table, both directions).
+   *
+   * <p>PostgreSQL does treat varchar(n) and text as one type with different length checks and no performance difference - which is exactly why keeping
+   * the limit costs nothing and is the only honest answer: the declaration asked for a limit and gets it. An ABSENT length still becomes {@code text},
+   * because that is what "no limit" means here.
+   */
   @Override
   protected String getVarcharSql(Column column) {
-    return "text";
+    return column.getLength() > 0 ? "varchar(" + column.getLength() + ")" : "text";
   }
 
   @Override

@@ -201,13 +201,21 @@ public class SchemaReader {
         String columnName = primaryKeysResultSet.getString("COLUMN_NAME");
         int ordinalPosition = primaryKeysResultSet.getInt("ORDINAL_POSITION");
 
+        // THE DIRECTION COMES FROM THE DRIVER, not from a per-engine query: measured 21 X 2026, both H2 and PostgreSQL fill ASC_OR_DESC ("D" for a
+        // descending column), which is what db-scheduler's `priority desc` index needs to survive a capture.
+        boolean descending = "D".equalsIgnoreCase(primaryKeysResultSet.getString("ASC_OR_DESC"));
+
         keys.putIfAbsent(indexName + ":::" + nonUnique, new ArrayList<>());
-        keys.get(indexName + ":::" + nonUnique).add(new KeyDataColumn(columnName, ordinalPosition));
+        keys.get(indexName + ":::" + nonUnique).add(new KeyDataColumn(columnName, ordinalPosition, descending));
       }
 
       keys.forEach(
           (indexName, columns) -> {
             if (indexName.contains(":::true")) {
+              // THE NAME OF AN INDEX IS THE USER'S, so it travels with it (owner, 21 X 2026): a restore that invents `ix_scheduled_tasks3` where the
+              // database had `priority_execution_time_idx` produces a schema that differs from the one it came from. A PRIMARY KEY's name is the
+              // engine's own invention and deliberately does NOT travel, because the next engine would answer with a different name for the same key.
+              String declaredName = indexName.substring(0, indexName.indexOf(":::"));
               table
                   .getKeys()
                   .add(
@@ -215,9 +223,17 @@ public class SchemaReader {
                           KeyType.INDEX,
                           columns.stream()
                               .sorted()
-                              .map(it -> escapeColumnName(it.columnName()))
-                              .map(KeyColumn::new)
-                              .toList()));
+                              .map(
+                                  it ->
+                                      new KeyColumn(
+                                          escapeColumnName(it.columnName()), it.descending()))
+                              .toList(),
+                          false,
+                          false,
+                          false,
+                          null,
+                          null,
+                          declaredName));
             } else {
               if (showIncludeKey(table, indexName, columns)) {
                 table
@@ -401,7 +417,11 @@ public class SchemaReader {
     }
     if (dataType == Types.BINARY
         || dataType == Types.VARBINARY
-        || dataType == Types.LONGVARBINARY) {
+        || dataType == Types.LONGVARBINARY
+        // BLOB IS THE ONE THE ENGINES REALLY REPORT for a binary column: H2 says `binary large object` and PostgreSQL says `bytea`,
+        // and both arrive as Types.BLOB. Without it every binary column fell through to the "unknown -> text" line below, which is
+        // how a schema CAPTURED from a live database came back with text where the database held BLOB (measured 20 X 2026).
+        || dataType == Types.BLOB) {
       return ColumnType.BINARY;
     }
     if (dataType == Types.DATE) {
@@ -413,8 +433,27 @@ public class SchemaReader {
     if (dataType == Types.TIME_WITH_TIMEZONE) {
       return ColumnType.TIMESTAMPTZ;
     }
+    // `timestamp with time zone` ARRIVES AS ITS OWN JDBC TYPE, not as TIMESTAMP - measured on PostgreSQL 17.7, where a captured
+    // `timestamptz` column came back as `datetime` (the WITHOUT-time-zone type). The model HAS the distinction; the reader was
+    // throwing it away, and a declaration rebuilt from that capture would have created a different column.
+    if (dataType == Types.TIMESTAMP_WITH_TIMEZONE) {
+      return ColumnType.TIMESTAMPTZ;
+    }
     if (dataType == Types.TIMESTAMP) {
+      // THE JDBC TYPE CODE CANNOT TELL THESE APART ON POSTGRESQL, and this was measured rather than assumed (20 X 2026): the
+      // 42.7.11 driver reports a `timestamptz` column as Types.TIMESTAMP (93), exactly like a `timestamp` one, and says
+      // `TIMESTAMP_WITH_TIMEZONE` for NEITHER. The engine's own TYPE NAME is the only thing that carries the distinction, so the
+      // name decides here and the code decides everywhere else.
+      String name = typeName == null ? "" : typeName.toLowerCase(java.util.Locale.ROOT);
+      if (name.contains("timestamptz") || name.contains("with time zone")) {
+        return ColumnType.TIMESTAMPTZ;
+      }
       return ColumnType.DATETIME;
+    }
+    // A CHARACTER LARGE OBJECT is text with a size limit, and the model's TEXT is its nearest honest name. Handled explicitly so a
+    // CLOB stops arriving through the "unknown" warning and so the intent is visible.
+    if (dataType == Types.CLOB || dataType == Types.NCLOB) {
+      return ColumnType.TEXT;
     }
     if (dataType == Types.BOOLEAN || dataType == Types.BIT) {
       return ColumnType.BOOLEAN;

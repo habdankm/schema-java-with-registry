@@ -25,9 +25,20 @@ public class IndexGenerator extends BaseGenerator {
           continue;
         }
 
-        String keyName = buildKeyName(IX_PREFIX, table.getName(), String.valueOf(keyIndex + 1));
+        // THE DECLARED NAME WINS (owner, 21 X 2026): a name read from a live database must come back as the same name, or a diff, a migration and a
+        // rollback compare two schemas that differ only in what this method invented. A generated name keeps its old lowercased spelling, so nothing
+        // that exists today changes.
+        final String position = String.valueOf(keyIndex + 1);
+        String keyName =
+            key.getName()
+                .map(String::trim)
+                .filter(declared -> !declared.isEmpty())
+                .orElseGet(
+                    () ->
+                        buildKeyName(IX_PREFIX, table.getName(), position)
+                            .toLowerCase());
 
-        outputIndex(table, keyName.toLowerCase(), key);
+        outputIndex(table, keyName, key);
       }
 
       sqlWriter.println();
@@ -41,7 +52,10 @@ public class IndexGenerator extends BaseGenerator {
           String.join(
               ",",
               key.getColumns().stream()
-                  .map(it -> StringEscapeUtils.unescapeXml(it.getName()))
+                  .map(
+                      it ->
+                          StringEscapeUtils.unescapeXml(it.getName())
+                              + (it.isDescending() ? " desc" : ""))
                   .toArray(String[]::new));
 
       if (indexOptions == null) {
@@ -49,7 +63,7 @@ public class IndexGenerator extends BaseGenerator {
             String.format(
                 "create %sindex %s on %s (%s)%s",
                 key.isUnique() ? "unique " : "",
-                keyName.toLowerCase(),
+                keyName,
                 getFullyQualifiedTableName(table),
                 indexColumns,
                 statementSeparator));
@@ -58,7 +72,7 @@ public class IndexGenerator extends BaseGenerator {
             String.format(
                 "create %sindex %s on %s (%s) %s%s",
                 key.isUnique() ? "unique " : "",
-                keyName.toLowerCase(),
+                keyName,
                 getFullyQualifiedTableName(table),
                 indexColumns,
                 indexOptions,
