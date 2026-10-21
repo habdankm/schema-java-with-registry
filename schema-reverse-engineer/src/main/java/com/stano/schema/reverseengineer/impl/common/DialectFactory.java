@@ -2,6 +2,7 @@ package com.stano.schema.reverseengineer.impl.common;
 
 import com.stano.schema.reverseengineer.impl.h2.H2ReverseEngineeringDialect;
 import com.stano.schema.reverseengineer.impl.postgresql.PostgreSQLReverseEngineeringDialect;
+import com.stano.schema.reverseengineer.impl.sqlserver.MicrosoftSQLServerReverseEngineeringDialect;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Locale;
@@ -29,7 +30,10 @@ public final class DialectFactory {
   private static final Map<String, ReverseEngineeringDialect> DIALECTS =
       Map.of(
           "h2", new H2ReverseEngineeringDialect(),
-          "postgresql", new PostgreSQLReverseEngineeringDialect());
+          "postgresql", new PostgreSQLReverseEngineeringDialect(),
+          // THE THIRD ENGINE THIS PROJECT RUNS AGAINST (measured 21 X 2026): without this entry a capture against a real SQL Server refused with
+          // "Unsupported database for reverse engineering", even though the drift engine could already WRITE DDL for it.
+          "microsoft sql server", new MicrosoftSQLServerReverseEngineeringDialect());
 
   /**
    * The dialect for this connection's engine.

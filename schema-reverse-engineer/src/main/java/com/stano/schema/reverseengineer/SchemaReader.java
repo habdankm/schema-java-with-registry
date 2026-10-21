@@ -201,6 +201,13 @@ public class SchemaReader {
         String columnName = primaryKeysResultSet.getString("COLUMN_NAME");
         int ordinalPosition = primaryKeysResultSet.getInt("ORDINAL_POSITION");
 
+        // A DRIVER MAY REPORT ROWS THAT ARE NOT INDEX COLUMNS (measured 21 X 2026 on SQL Server): getIndexInfo also answers table statistics, whose
+        // COLUMN_NAME is null - and the shared reader then died with a NullPointerException inside an escape helper, which reads like a corrupt schema
+        // rather than a row that should be skipped. Skipped here, by name, so the next engine that does this is already handled.
+        if (indexName == null || columnName == null) {
+          continue;
+        }
+
         // THE DIRECTION COMES FROM THE DRIVER, not from a per-engine query: measured 21 X 2026, both H2 and PostgreSQL fill ASC_OR_DESC ("D" for a
         // descending column), which is what db-scheduler's `priority desc` index needs to survive a capture.
         boolean descending = "D".equalsIgnoreCase(primaryKeysResultSet.getString("ASC_OR_DESC"));
@@ -374,6 +381,36 @@ public class SchemaReader {
   }
 
   ColumnType getColumnType(int dataType, String typeName, boolean autoIncrement, int columnSize) {
+    // A TYPE THE JDBC TYPES DO NOT NAME, MAPPED BY ITS NAME (measured 21 X 2026 on SQL Server): `datetimeoffset` arrives as a vendor code that matches no
+    // java.sql.Types constant, so the chain below fell through to TEXT - a timestamp silently captured as a string, which then restores as a string.
+    // SQL Server is not the only engine that does this; naming the type is the only evidence a generic reader has.
+    if (typeName != null) {
+      String named = typeName.trim().toLowerCase(java.util.Locale.ROOT);
+      switch (named) {
+        case "datetimeoffset":
+          return ColumnType.TIMESTAMPTZ;
+        case "datetime2", "smalldatetime":
+          return ColumnType.TIMESTAMP;
+        case "datetime":
+          return ColumnType.TIMESTAMP;
+        case "date":
+          return ColumnType.DATE;
+        case "time":
+          return ColumnType.TIME;
+        case "bit":
+          return ColumnType.BOOLEAN;
+        // NOT "timestamp": in PostgreSQL and H2 that NAME means a real timestamp, and in SQL Server it means a rowversion (binary). Mapping it here
+        // would silently turn every PostgreSQL timestamp into a binary column - the exact class of cross-engine damage this file exists to prevent.
+        case "image", "varbinary", "binary", "rowversion":
+          return ColumnType.BINARY;
+        case "uniqueidentifier":
+          return ColumnType.UUID;
+        case "ntext", "nvarchar", "nchar":
+          return columnSize == Integer.MAX_VALUE || columnSize <= 0 ? ColumnType.TEXT : dataType == Types.NVARCHAR ? ColumnType.VARCHAR : ColumnType.TEXT;
+        default:
+          break;
+      }
+    }
     if (dataType == Types.INTEGER) {
       if (autoIncrement) {
         return ColumnType.SEQUENCE;
