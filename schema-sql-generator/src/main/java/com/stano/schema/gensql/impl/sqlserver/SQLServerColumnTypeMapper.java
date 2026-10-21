@@ -75,8 +75,16 @@ public class SQLServerColumnTypeMapper extends ColumnTypeMapper {
   }
 
   @Override
+  /**
+   * VARCHAR STAYS VARCHAR (owner, 21 X 2026): a type A read from a database must come back as A, and this mapper answered `nvarchar` for every varchar -
+   * a Unicode SUPERSET, and a different storage width (2 bytes per character). Measured on a live SQL Server: `varchar(250)` captured, `nvarchar(250)`
+   * restored, which is a round trip that does not return what it was given.
+   *
+   * <p>Unicode is not lost: a declaration that WANTS it says {@code text} (mapped to {@code nvarchar(max)}) or carries the length it means. Choosing the
+   * wider type on the caller's behalf is the same mistake as collapsing `varchar(100)` to `text` on PostgreSQL, in the other direction.
+   */
   protected String getVarcharSql(Column column) {
-    return "nvarchar(" + (column.getLength() == -1 ? "max" : column.getLength()) + ")";
+    return "varchar(" + (column.getLength() == -1 ? "max" : column.getLength()) + ")";
   }
 
   @Override

@@ -66,17 +66,17 @@ class SQLServerColumnTypeGeneratorTest {
   }
 
   @Test
-  @DisplayName("VARCHAR with length should produce nvarchar(n)")
+  @DisplayName("VARCHAR with length should produce varchar(n) - the type must survive the round trip")
   void varcharWithLengthShouldProduceNvarcharWithLength() {
     Column col = new Column("col", ColumnType.VARCHAR, 255, false);
-    assertEquals("nvarchar(255)", generator.getColumnTypeSql(null, col));
+    assertEquals("varchar(255)", generator.getColumnTypeSql(null, col));
   }
 
   @Test
-  @DisplayName("VARCHAR with length -1 should produce nvarchar(max)")
+  @DisplayName("VARCHAR with length -1 should produce varchar(max)")
   void varcharWithNegativeLengthShouldProduceNvarcharMax() {
     Column col = new Column("col", ColumnType.VARCHAR, -1, false);
-    assertEquals("nvarchar(max)", generator.getColumnTypeSql(null, col));
+    assertEquals("varchar(max)", generator.getColumnTypeSql(null, col));
   }
 
   @Test
