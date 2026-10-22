@@ -25,6 +25,37 @@ public class H2Generator extends SQLGenerator {
     this.viewGenerator = new H2ViewGenerator(this);
   }
 
+  /**
+   * THE SCHEMA IS CREATED BEFORE ITS TABLES (measured 22 X 2026): a captured shape can live in a schema of its own - CorgiMQ keeps its queue in `mq` -
+   * and H2 refuses `create table mq.x` when `mq` does not exist, while the PostgreSQL generator had emitted `create schema if not exists` all along. The
+   * asymmetry was invisible until an object outside the default schema was restored.
+   */
+  @Override
+  protected void outputHeader() {
+
+    createSchemas();
+  }
+
+  private void createSchemas() {
+
+    java.util.List<String> names =
+        schema.getTables().stream()
+            .map(com.stano.schema.model.Table::getSchemaName)
+            .filter(name -> name != null && !name.equalsIgnoreCase("PUBLIC"))
+            .distinct()
+            .sorted(String.CASE_INSENSITIVE_ORDER)
+            .toList();
+
+    if (names.isEmpty()) {
+      return;
+    }
+
+    for (String name : names) {
+      sqlWriter.println("create schema if not exists " + name + statementSeparator);
+    }
+    sqlWriter.println();
+  }
+
   @Override
   protected void outputTables() {
 
