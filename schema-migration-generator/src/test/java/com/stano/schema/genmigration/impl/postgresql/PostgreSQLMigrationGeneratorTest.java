@@ -103,7 +103,8 @@ class PostgreSQLMigrationGeneratorTest {
     assertAll(
         () -> assertTrue(sql.contains("ALTER TABLE users ADD COLUMN")),
         () -> assertTrue(sql.contains("email")),
-        () -> assertTrue(sql.contains("text")));
+        // the declared length survives: varchar(255), not text
+        () -> assertTrue(sql.contains("varchar(255)"), sql));
   }
 
   @Test
