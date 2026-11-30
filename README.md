@@ -1,5 +1,16 @@
 # java-schema
 
+> **This is a fork** of [jstano/schema-java](https://github.com/jstano/schema-java), carrying patches the upstream has not taken. Version **0.61.11** exists
+> here only: publish it with `./gradlew publishToMavenLocal` (the tests need a JDK 21) and take it from `~/.m2`. The `com.stano` artefacts on Maven Central are
+> the upstream's and do not have these changes:
+>
+> - H2 and SQL Server databases can be reverse-engineered, through the same `DialectFactory` as PostgreSQL
+> - a declared type and a declared index survive the round trip: `varchar(n)` keeps its length on PostgreSQL and SQL Server, an index keeps its name and a key
+>   column its direction
+> - H2 creates a schema before its tables; a missing `schema.xsd` is named instead of failing later
+>
+> One artefact still comes from Central: `com.stano:schema-xsd:1.1.0`, which is a project of its own.
+
 A Java library for defining relational database schemas in vendor-neutral XML and either generating SQL DDL for multiple database dialects or installing schemas directly into a live database.
 
 **Supported databases:** PostgreSQL, Microsoft SQL Server, H2
@@ -100,7 +111,7 @@ Add to `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation(platform("com.stano:schema-bom:0.54.0"))
+    implementation(platform("com.stano:schema-bom:0.61.11"))
     implementation("com.stano:schema-parser")
     implementation("com.stano:schema-sql-generator")
 }
@@ -110,8 +121,8 @@ Or use a specific installer:
 
 ```kotlin
 dependencies {
-    implementation("com.stano:schema-installer-flyway:0.54.0")
-    implementation("com.stano:schema-installer-liquibase:0.54.0")
+    implementation("com.stano:schema-installer-flyway:0.61.11")
+    implementation("com.stano:schema-installer-liquibase:0.61.11")
 }
 ```
 

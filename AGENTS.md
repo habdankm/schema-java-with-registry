@@ -4,13 +4,13 @@
 
 **java-schema** is a vendor-neutral relational database schema library. It provides:
 - XML-based schema definition format (database-agnostic)
-- SQL DDL generation for PostgreSQL, MySQL, SQL Server, and H2
+- SQL DDL generation for PostgreSQL, SQL Server, and H2
 - Live database schema installation via Flyway or Liquibase
 - Reverse-engineering of existing databases into XML schemas
 - ER diagram generation (Mermaid and PlantUML formats)
 - JDBC migration utilities (existence checks, safe table drops, etc.)
 
-**Group ID:** `com.stano` | **Version:** `0.40.0-SNAPSHOT` | **Language:** Java 21
+**Group ID:** `com.stano` | **Version:** `0.61.11` (this fork; see README) | **Language:** Java 21
 
 ---
 
